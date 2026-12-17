@@ -400,6 +400,10 @@ img {
   color: var(--paper);
 }
 
+:lang(es) .hero h1 {
+  font-size: clamp(46px, 5vw, 82px);
+}
+
 .hero h1 em,
 .display-title em,
 .page-hero h1 em {
@@ -1799,6 +1803,10 @@ img {
   .hero h1,
   .page-hero h1 {
     font-size: clamp(52px, 13vw, 76px);
+  }
+
+  :lang(es) .hero h1 {
+    font-size: clamp(34px, 10vw, 76px);
   }
 
   .hero-lede {
