@@ -1,3 +1,5 @@
+import { translatePage, translateText } from "./translations.js";
+
 // Motion reproduce las animaciones de entrada del sitio original; CSS e IntersectionObserver son el respaldo.
 let motion;
 try {
@@ -323,6 +325,19 @@ function header(hero = false) {
         ${routeLink("/", `<img src="${MEDIA.logo}" alt="PetCare" width="166" height="40">`, "brand")}
         <nav class="main-nav" id="main-navigation" aria-label="Main navigation">
           ${nav.map(([path, label]) => routeLink(path, label)).join("")}
+          <div class="nav-settings">
+            <button type="button" class="setting-button" data-language-toggle></button>
+            <div class="theme-control">
+              <button type="button" class="setting-button theme-toggle" data-theme-toggle aria-expanded="false" aria-controls="theme-popover"></button>
+              <div class="theme-popover" id="theme-popover" hidden>
+                <p class="theme-message" role="status" aria-live="polite"></p>
+                <div class="theme-popover-actions">
+                  <button class="button button--outline" type="button" data-theme-cancel></button>
+                  <button class="button" type="button" data-theme-confirm></button>
+                </div>
+              </div>
+            </div>
+          </div>
         </nav>
         ${routeLink("/contact", "Book a visit", "button nav-book")}
         <button class="menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="main-navigation">
@@ -907,7 +922,11 @@ function notFoundPage() {
 function currentRoute() {
   if (location.hash.startsWith("#/")) return location.hash.slice(1).replace(/\/+$/, "") || "/";
   const path = location.pathname.replace(/\/+$/, "") || "/";
-  return path === "/index.html" || path.endsWith("/index.html") ? "/" : path;
+  const basePath = new URL(".", import.meta.url).pathname.replace(/\/+$/, "");
+  const route = basePath && (path === basePath || path.startsWith(`${basePath}/`))
+    ? path.slice(basePath.length) || "/"
+    : path;
+  return route === "/index.html" ? "/" : route;
 }
 
 function render() {
@@ -934,14 +953,154 @@ function render() {
     if (post) title = `${post.title} — PetCare Journal`;
   } else page = notFoundPage();
 
-  document.title = title;
+  pageTitle = title;
   document.body.classList.remove("menu-open");
   document.querySelector("#app").innerHTML = page;
+  translatePage(document.querySelector("#app"), language);
+  updateSettings();
   stopReveals = observeSections();
+}
+
+const themeMessages = {
+  light: [
+    "¡Advertencia: el modo claro emite muchísima luz!",
+    "¡Atención: se aproxima el modo claro! No lo intentes en casa.",
+    "Solo profesionales pueden soportar tanto brillo. ¡Usa gafas de sol!",
+    "¡Prepárate! El modo claro hará que todo brille más que tu futuro.",
+    "Activando el modo claro... ¿Tus ojos están preparados?",
+  ],
+  dark: [
+    "¿Modo claro? Pensé que habías perdido la cabeza... ¡Bienvenido de nuevo al lado oscuro!",
+    "Cambiando al modo oscuro... ¿Cómo era la vida del lado luminoso?",
+    "¡Modo oscuro activado! Te lo agradezco de corazón, y mis ojos también.",
+    "Bienvenido de nuevo a las sombras. ¿Cómo era la vida bajo la luz?",
+    "¡Modo oscuro activado! Alguien que entiende la verdadera sofisticación.",
+  ],
+};
+
+function readPreference(key, fallback) {
+  try {
+    return localStorage.getItem(key) || fallback;
+  } catch (error) {
+    console.warn("No se pudo leer la preferencia guardada.", error);
+    return fallback;
+  }
+}
+
+function savePreference(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch (error) {
+    console.warn("No se pudo guardar la preferencia.", error);
+  }
+}
+
+let language = readPreference("petcare-language", "es") === "en" ? "en" : "es";
+let pageTitle = "";
+let noticeTimer;
+
+function updateSettings() {
+  document.documentElement.lang = language;
+  const [title, ...suffix] = pageTitle.split(" — ");
+  document.title = suffix.length && title !== "PetCare"
+    ? [translateText(title, language), ...suffix].join(" — ")
+    : translateText(pageTitle, language);
+  document.querySelector('meta[name="description"]').content = translateText("Gentle, modern veterinary care for the animals you love most.", language);
+  const dark = document.documentElement.dataset.theme === "dark";
+  const languageButton = document.querySelector("[data-language-toggle]");
+  const themeButton = document.querySelector("[data-theme-toggle]");
+  languageButton.textContent = language === "es" ? "EN" : "ES";
+  languageButton.setAttribute("aria-label", language === "es" ? "Switch to English" : "Cambiar a español");
+  themeButton.innerHTML = dark
+    ? '<span aria-hidden="true">☾</span>'
+    : '<span aria-hidden="true">☀</span>';
+  themeButton.setAttribute("aria-label", language === "es"
+    ? (dark ? "Modo oscuro. Cambiar a modo claro" : "Modo claro. Cambiar a modo oscuro")
+    : (dark ? "Dark mode. Switch to light mode" : "Light mode. Switch to dark mode"));
+  themeButton.title = themeButton.getAttribute("aria-label");
+  const menuButton = document.querySelector(".menu-toggle");
+  menuButton.setAttribute("aria-label", translateText(menuButton.getAttribute("aria-expanded") === "true" ? "Close menu" : "Open menu", language));
+  document.querySelector('meta[name="theme-color"]').content = dark ? "#1d1b19" : "#f1ece2";
+}
+
+function randomMessage(theme) {
+  const messages = themeMessages[theme];
+  return messages[Math.floor(Math.random() * messages.length)];
+}
+
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  savePreference("petcare-theme", theme);
+  updateSettings();
+}
+
+function hideThemePopover() {
+  clearTimeout(noticeTimer);
+  const popover = document.querySelector(".theme-popover");
+  if (!popover) return;
+  popover.hidden = true;
+  document.querySelector("[data-theme-toggle]").setAttribute("aria-expanded", "false");
+}
+
+function updateThemePopover() {
+  const popover = document.querySelector(".theme-popover");
+  if (!popover || popover.hidden) return;
+  popover.querySelector(".theme-message").textContent = translateText(popover.dataset.message, language, "es");
+  popover.querySelector("[data-theme-cancel]").textContent = language === "es" ? "Cancelar" : "Cancel";
+  popover.querySelector("[data-theme-confirm]").textContent = language === "es" ? "Activar modo claro" : "Turn on light mode";
+}
+
+function showThemePopover(theme) {
+  clearTimeout(noticeTimer);
+  const popover = document.querySelector(".theme-popover");
+  popover.dataset.message = randomMessage(theme);
+  popover.querySelector(".theme-popover-actions").hidden = theme === "dark";
+  popover.hidden = false;
+  document.querySelector("[data-theme-toggle]").setAttribute("aria-expanded", "true");
+  updateThemePopover();
+  if (theme === "dark") noticeTimer = setTimeout(hideThemePopover, 5000);
 }
 
 // Las rutas hash permiten navegar en hosting estático sin reglas de reescritura.
 document.addEventListener("click", (event) => {
+  if (!event.target.closest(".theme-control") && !event.target.closest("[data-language-toggle]")) {
+    hideThemePopover();
+  }
+
+  if (event.target.closest("[data-language-toggle]")) {
+    language = language === "es" ? "en" : "es";
+    savePreference("petcare-language", language);
+    translatePage(document.querySelector("#app"), language);
+    updateSettings();
+    updateThemePopover();
+    return;
+  }
+
+  if (event.target.closest("[data-theme-toggle]")) {
+    if (document.documentElement.dataset.theme === "dark") {
+      const popover = document.querySelector(".theme-popover");
+      if (!popover.hidden && !popover.querySelector(".theme-popover-actions").hidden) hideThemePopover();
+      else showThemePopover("light");
+    } else {
+      setTheme("dark");
+      showThemePopover("dark");
+    }
+    return;
+  }
+
+  if (event.target.closest("[data-theme-cancel]")) {
+    hideThemePopover();
+    document.querySelector("[data-theme-toggle]").focus();
+    return;
+  }
+
+  if (event.target.closest("[data-theme-confirm]")) {
+    setTheme("light");
+    hideThemePopover();
+    document.querySelector("[data-theme-toggle]").focus();
+    return;
+  }
+
   const routeAnchor = event.target.closest("a[data-route]");
   if (routeAnchor) {
     event.preventDefault();
@@ -956,7 +1115,7 @@ document.addEventListener("click", (event) => {
     const nav = document.querySelector("#main-navigation");
     const isOpen = menuButton.getAttribute("aria-expanded") === "true";
     menuButton.setAttribute("aria-expanded", String(!isOpen));
-    menuButton.setAttribute("aria-label", isOpen ? "Open menu" : "Close menu");
+    menuButton.setAttribute("aria-label", translateText(isOpen ? "Open menu" : "Close menu", language));
     nav.classList.toggle("is-open", !isOpen);
     document.body.classList.toggle("menu-open", !isOpen);
     return;
@@ -972,7 +1131,8 @@ document.addEventListener("click", (event) => {
       price.textContent = price.dataset[period];
     });
     document.querySelectorAll("[data-billing-label]").forEach((label) => {
-      label.textContent = period;
+      label.textContent = translateText(period, language);
+      label.dataset.translationSource = period;
     });
     return;
   }
@@ -983,6 +1143,13 @@ document.addEventListener("click", (event) => {
   }
 });
 
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !document.querySelector(".theme-popover").hidden) {
+    hideThemePopover();
+    document.querySelector("[data-theme-toggle]").focus();
+  }
+});
+
 // El formulario valida los campos, pero no envía datos sin un servicio backend configurado.
 document.addEventListener("submit", (event) => {
   if (event.target.id !== "booking-form") return;
@@ -990,7 +1157,8 @@ document.addEventListener("submit", (event) => {
   const form = event.target;
   if (!form.reportValidity()) return;
   const status = form.querySelector(".form-status");
-  status.textContent = "Your details are ready. This demo does not send appointment requests; please call (555) 014-2200 to confirm.";
+  status.dataset.translationSource = "Your details are ready. This demo does not send appointment requests; please call (555) 014-2200 to confirm.";
+  status.textContent = translateText(status.dataset.translationSource, language);
   form.dataset.submitting = "false";
 });
 

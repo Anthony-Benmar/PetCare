@@ -1,14 +1,21 @@
 <!doctype html>
-<html lang="en">
+<html lang="es" data-theme="dark">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#f1ece2">
+    <meta name="theme-color" content="#1d1b19">
     <meta name="description" content="Gentle, modern veterinary care for the animals you love most.">
     <title>PetCare — Veterinary Clinic &amp; Animal Care</title>
     <link rel="preconnect" href="https://framerusercontent.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="./styles.css">
+    <script>
+      try {
+        document.documentElement.dataset.theme = localStorage.getItem("petcare-theme") === "light" ? "light" : "dark";
+      } catch (error) {
+        console.warn("No se pudo leer el tema guardado.", error);
+      }
+    </script>
     <script src="./main.js" type="module"></script>
   </head>
   <body>
